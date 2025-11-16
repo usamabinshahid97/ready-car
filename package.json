@@ -1,0 +1,45 @@
+{
+  "name": "delivery-allocation-system",
+  "version": "1.0.0",
+  "description": "Full-stack AWS serverless delivery order allocation system",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend",
+    "infrastructure"
+  ],
+  "scripts": {
+    "install:all": "npm install && cd backend && npm install && cd ../frontend && npm install && cd ../infrastructure && npm install",
+    "build:backend": "cd backend && npm run build",
+    "build:frontend": "cd frontend && npm run build",
+    "build:all": "npm run build:backend && npm run build:frontend",
+    "test:backend": "cd backend && npm test",
+    "test:backend:coverage": "cd backend && npm run test:coverage",
+    "dev:frontend": "cd frontend && npm run dev",
+    "lint:backend": "cd backend && npm run lint",
+    "lint:frontend": "cd frontend && npm run lint",
+    "cdk:diff": "cd infrastructure && cdk diff",
+    "cdk:deploy": "npm run build:backend && cd infrastructure && cdk deploy",
+    "cdk:destroy": "cd infrastructure && cdk destroy",
+    "cdk:synth": "cd infrastructure && cdk synth"
+  },
+  "keywords": [
+    "aws",
+    "lambda",
+    "nextjs",
+    "delivery",
+    "allocation",
+    "serverless",
+    "typescript"
+  ],
+  "author": "Usama Bin Shahid",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=9.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/delivery-allocation-system.git"
+  }
+}

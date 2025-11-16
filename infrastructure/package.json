@@ -1,0 +1,34 @@
+{
+  "name": "delivery-allocation-infrastructure",
+  "version": "1.0.0",
+  "description": "AWS CDK infrastructure for Delivery Order Allocation System",
+  "bin": {
+    "infrastructure": "bin/infrastructure.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc -w",
+    "cdk": "cdk",
+    "deploy": "cdk deploy",
+    "diff": "cdk diff",
+    "synth": "cdk synth",
+    "destroy": "cdk destroy"
+  },
+  "keywords": [
+    "aws-cdk",
+    "infrastructure",
+    "delivery"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.19.24",
+    "aws-cdk": "^2.149.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.5.2"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.149.0",
+    "constructs": "^10.3.0"
+  }
+}

@@ -1,0 +1,834 @@
+openapi: 3.0.3
+info:
+  title: ReadyCar Delivery Allocation API
+  description: |
+    REST API for managing delivery orders and agent allocation for ReadyCar.
+
+    ## Authentication
+    This API uses AWS Cognito JWT tokens for user authentication and API Keys for rate limiting.
+
+    ### Getting Started
+    1. Obtain a JWT token from AWS Cognito
+    2. Include the token in the `Authorization` header as `Bearer {token}`
+    3. Include your API key in the `x-api-key` header
+
+    ### User Roles
+    - **admin**: Full access to all endpoints
+    - **driver**: Can view assigned orders and update availability
+    - **viewer**: Read-only access to orders and agents
+
+  version: 1.0.0
+  contact:
+    name: ReadyCar API Support
+    email: support@readycar.com
+  license:
+    name: MIT
+
+servers:
+  - url: https://{apiId}.execute-api.{region}.amazonaws.com/prod
+    description: Production API Gateway
+    variables:
+      apiId:
+        default: your-api-id
+        description: API Gateway ID
+      region:
+        default: us-east-1
+        description: AWS Region
+  - url: http://localhost:3000
+    description: Local Development Server
+
+tags:
+  - name: Orders
+    description: Order management operations
+  - name: Agents
+    description: Agent and driver management
+  - name: Assignment
+    description: Order assignment operations
+  - name: Documentation
+    description: API documentation endpoints
+
+security:
+  - CognitoJWT: []
+    ApiKeyAuth: []
+
+paths:
+  /orders:
+    get:
+      tags:
+        - Orders
+      summary: Get all orders
+      description: Retrieve all orders with optional status filtering
+      operationId: getOrders
+      security:
+        - CognitoJWT: []
+          ApiKeyAuth: []
+      parameters:
+        - name: status
+          in: query
+          description: Filter orders by status
+          required: false
+          schema:
+            type: string
+            enum:
+              - assigned
+              - unassigned
+              - complete
+          example: unassigned
+      responses:
+        '200':
+          description: Successfully retrieved orders
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Order'
+              examples:
+                allOrders:
+                  summary: All orders
+                  value:
+                    success: true
+                    data:
+                      - id: "550e8400-e29b-41d4-a716-446655440000"
+                        store_name: "Walmart Supercenter"
+                        pickup_coordinate:
+                          lat: 40.7128
+                          lng: -74.0060
+                        delivery_coordinate:
+                          lat: 40.7589
+                          lng: -73.9851
+                        pickup_time: "2025-11-11T14:30:00Z"
+                        status: "assigned"
+                        assigned_agent_id: "agent-123"
+                        created_at: "2025-11-11T10:00:00Z"
+                      - id: "650e8400-e29b-41d4-a716-446655440001"
+                        store_name: "Target Store"
+                        pickup_coordinate:
+                          lat: 40.7282
+                          lng: -73.7949
+                        delivery_coordinate:
+                          lat: 40.7489
+                          lng: -73.9680
+                        pickup_time: "2025-11-11T15:00:00Z"
+                        status: "unassigned"
+                        assigned_agent_id: null
+                        created_at: "2025-11-11T11:00:00Z"
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      tags:
+        - Orders
+      summary: Create new order
+      description: Create a new delivery order (admin only)
+      operationId: createOrder
+      security:
+        - CognitoJWT: []
+          ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+            examples:
+              walmartOrder:
+                summary: Walmart delivery order
+                value:
+                  store_name: "Walmart Supercenter"
+                  pickup_coordinate:
+                    lat: 40.7128
+                    lng: -74.0060
+                  delivery_coordinate:
+                    lat: 40.7589
+                    lng: -73.9851
+                  pickup_time: "2025-11-11T14:30:00Z"
+      responses:
+        '201':
+          description: Order created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/Order'
+                  message:
+                    type: string
+                    example: Order created successfully
+              example:
+                success: true
+                data:
+                  id: "550e8400-e29b-41d4-a716-446655440000"
+                  store_name: "Walmart Supercenter"
+                  pickup_coordinate:
+                    lat: 40.7128
+                    lng: -74.0060
+                  delivery_coordinate:
+                    lat: 40.7589
+                    lng: -73.9851
+                  pickup_time: "2025-11-11T14:30:00Z"
+                  status: "unassigned"
+                  assigned_agent_id: null
+                  created_at: "2025-11-11T10:00:00Z"
+                message: Order created successfully
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /agents:
+    get:
+      tags:
+        - Agents
+      summary: Get all agents
+      description: Retrieve all delivery agents with their active order counts
+      operationId: getAgents
+      security:
+        - CognitoJWT: []
+          ApiKeyAuth: []
+      responses:
+        '200':
+          description: Successfully retrieved agents
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Agent'
+              example:
+                success: true
+                data:
+                  - id: "agent-123"
+                    name: "John Doe"
+                    phone: "+1234567890"
+                    current_location:
+                      lat: 40.7128
+                      lng: -74.0060
+                    is_available: true
+                    availability_start: "09:00:00"
+                    availability_end: "17:00:00"
+                    active_order_count: 2
+                  - id: "agent-456"
+                    name: "Jane Smith"
+                    phone: "+1987654321"
+                    current_location:
+                      lat: 40.7589
+                      lng: -73.9851
+                    is_available: false
+                    availability_start: "10:00:00"
+                    availability_end: "18:00:00"
+                    active_order_count: 3
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /my-orders:
+    get:
+      tags:
+        - Orders
+      summary: Get driver's assigned orders
+      description: Retrieve orders assigned to the authenticated driver
+      operationId: getMyOrders
+      security:
+        - CognitoJWT: []
+          ApiKeyAuth: []
+      responses:
+        '200':
+          description: Successfully retrieved driver's orders
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Order'
+              example:
+                success: true
+                data:
+                  - id: "550e8400-e29b-41d4-a716-446655440000"
+                    store_name: "Walmart Supercenter"
+                    pickup_coordinate:
+                      lat: 40.7128
+                      lng: -74.0060
+                    delivery_coordinate:
+                      lat: 40.7589
+                      lng: -73.9851
+                    pickup_time: "2025-11-11T14:30:00Z"
+                    status: "assigned"
+                    assigned_agent_id: "agent-123"
+                    created_at: "2025-11-11T10:00:00Z"
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: Agent not found for user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error: NotFoundError
+                message: Agent not found for this user
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /assign:
+    post:
+      tags:
+        - Assignment
+      summary: Assign order to agent
+      description: |
+        Automatically assign an unassigned order to the closest available agent.
+        The system will:
+        1. Find agents available at the pickup time
+        2. Filter agents with fewer than 3 active orders
+        3. Calculate distances and assign to closest agent
+        4. Send notifications via SNS and EventBridge
+      operationId: assignOrder
+      security:
+        - CognitoJWT: []
+          ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - order_id
+              properties:
+                order_id:
+                  type: string
+                  format: uuid
+                  description: ID of the order to assign
+                  example: "550e8400-e29b-41d4-a716-446655440000"
+      responses:
+        '200':
+          description: Order assigned successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      order_id:
+                        type: string
+                        format: uuid
+                      assigned_agent_id:
+                        type: string
+                      agent_name:
+                        type: string
+                      distance:
+                        type: number
+                        description: Distance in kilometers
+                  message:
+                    type: string
+              example:
+                success: true
+                data:
+                  order_id: "550e8400-e29b-41d4-a716-446655440000"
+                  assigned_agent_id: "agent-123"
+                  agent_name: "John Doe"
+                  distance: 2.5
+                message: Order assigned to John Doe (2.50 km away)
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: No available agents or order not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                noAgents:
+                  summary: No available agents
+                  value:
+                    success: false
+                    error: NotFoundError
+                    message: No available agents found for this pickup time
+                orderNotFound:
+                  summary: Order not found
+                  value:
+                    success: false
+                    error: NotFoundError
+                    message: Order not found
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /complete:
+    post:
+      tags:
+        - Orders
+      summary: Complete order
+      description: |
+        Mark an order as complete.
+        - Admins can complete any order
+        - Drivers can only complete their assigned orders
+      operationId: completeOrder
+      security:
+        - CognitoJWT: []
+          ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - order_id
+              properties:
+                order_id:
+                  type: string
+                  format: uuid
+                  description: ID of the order to complete
+                  example: "550e8400-e29b-41d4-a716-446655440000"
+      responses:
+        '200':
+          description: Order completed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Order completed successfully
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          description: Not authorized to complete this order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error: ForbiddenError
+                message: You can only complete orders assigned to you
+        '404':
+          description: Order not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error: NotFoundError
+                message: Order not found
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /reset:
+    post:
+      tags:
+        - Orders
+      summary: Reset order
+      description: Reset an order back to unassigned status (admin only)
+      operationId: resetOrder
+      security:
+        - CognitoJWT: []
+          ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - order_id
+              properties:
+                order_id:
+                  type: string
+                  format: uuid
+                  description: ID of the order to reset
+                  example: "550e8400-e29b-41d4-a716-446655440000"
+      responses:
+        '200':
+          description: Order reset successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Order reset to unassigned status
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: Order not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error: NotFoundError
+                message: Order not found
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /availability:
+    post:
+      tags:
+        - Agents
+      summary: Update agent availability
+      description: |
+        Update agent availability status and optionally their current location.
+        - Admins can update any agent's availability
+        - Drivers can only update their own availability
+      operationId: updateAvailability
+      security:
+        - CognitoJWT: []
+          ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAvailabilityRequest'
+            examples:
+              toggleAvailability:
+                summary: Toggle availability
+                value:
+                  agent_id: "agent-123"
+                  is_available: true
+              updateWithLocation:
+                summary: Update availability with location
+                value:
+                  agent_id: "agent-123"
+                  is_available: true
+                  current_location:
+                    lat: 40.7128
+                    lng: -74.0060
+      responses:
+        '200':
+          description: Availability updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Agent availability updated successfully
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          description: Not authorized to update this agent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error: ForbiddenError
+                message: You can only update your own availability
+        '404':
+          description: Agent not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error: NotFoundError
+                message: Agent not found
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /docs:
+    get:
+      tags:
+        - Documentation
+      summary: API documentation UI
+      description: Interactive Swagger UI for API documentation
+      operationId: getSwaggerUI
+      security: []
+      responses:
+        '200':
+          description: Swagger UI HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+
+components:
+  securitySchemes:
+    CognitoJWT:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        AWS Cognito JWT token for authentication.
+
+        Example token (for testing only):
+        ```
+        eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImV4YW1wbGUifQ.eyJzdWIiOiJ1c2VyLTEyMyIsImNvZ25pdG86Z3JvdXBzIjpbImFkbWluIl0sImV4cCI6MTczNjY4MDgwMCwiaWF0IjoxNzM2NTk0NDAwfQ.example
+        ```
+
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: |
+        API Key for rate limiting and access control.
+
+        Contact your administrator to obtain an API key.
+
+  schemas:
+    Coordinate:
+      type: object
+      required:
+        - lat
+        - lng
+      properties:
+        lat:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+          description: Latitude coordinate
+          example: 40.7128
+        lng:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+          description: Longitude coordinate
+          example: -74.0060
+
+    Order:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique order identifier
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        store_name:
+          type: string
+          description: Name of the pickup store
+          example: "Walmart Supercenter"
+        pickup_coordinate:
+          $ref: '#/components/schemas/Coordinate'
+        delivery_coordinate:
+          $ref: '#/components/schemas/Coordinate'
+        pickup_time:
+          type: string
+          format: date-time
+          description: Scheduled pickup time (ISO 8601)
+          example: "2025-11-11T14:30:00Z"
+        status:
+          type: string
+          enum:
+            - assigned
+            - unassigned
+            - complete
+          description: Current order status
+          example: "unassigned"
+        assigned_agent_id:
+          type: string
+          nullable: true
+          description: ID of assigned agent (null if unassigned)
+          example: "agent-123"
+        created_at:
+          type: string
+          format: date-time
+          description: Order creation timestamp
+          example: "2025-11-11T10:00:00Z"
+
+    CreateOrderRequest:
+      type: object
+      required:
+        - store_name
+        - pickup_coordinate
+        - delivery_coordinate
+        - pickup_time
+      properties:
+        store_name:
+          type: string
+          description: Name of the pickup store
+          example: "Walmart Supercenter"
+        pickup_coordinate:
+          $ref: '#/components/schemas/Coordinate'
+        delivery_coordinate:
+          $ref: '#/components/schemas/Coordinate'
+        pickup_time:
+          type: string
+          format: date-time
+          description: Scheduled pickup time (ISO 8601)
+          example: "2025-11-11T14:30:00Z"
+
+    Agent:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Unique agent identifier
+          example: "agent-123"
+        name:
+          type: string
+          description: Agent's full name
+          example: "John Doe"
+        phone:
+          type: string
+          description: Agent's phone number
+          example: "+1234567890"
+        current_location:
+          $ref: '#/components/schemas/Coordinate'
+        is_available:
+          type: boolean
+          description: Current availability status
+          example: true
+        availability_start:
+          type: string
+          format: time
+          description: Daily availability start time
+          example: "09:00:00"
+        availability_end:
+          type: string
+          format: time
+          description: Daily availability end time
+          example: "17:00:00"
+        active_order_count:
+          type: integer
+          description: Number of currently assigned orders
+          example: 2
+
+    UpdateAvailabilityRequest:
+      type: object
+      required:
+        - agent_id
+        - is_available
+      properties:
+        agent_id:
+          type: string
+          description: ID of the agent to update
+          example: "agent-123"
+        is_available:
+          type: boolean
+          description: New availability status
+          example: true
+        current_location:
+          $ref: '#/components/schemas/Coordinate'
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: string
+          description: Error type identifier
+          example: "ValidationError"
+        message:
+          type: string
+          description: Human-readable error message
+          example: "Invalid request parameters"
+
+  responses:
+    BadRequestError:
+      description: Invalid request parameters
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error: ValidationError
+            message: Invalid request parameters
+
+    UnauthorizedError:
+      description: Missing or invalid authentication token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error: UnauthorizedError
+            message: Missing or invalid authentication token
+
+    ForbiddenError:
+      description: Insufficient permissions for this operation
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error: ForbiddenError
+            message: Insufficient permissions. Admin role required.
+
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error: InternalServerError
+            message: An unexpected error occurred
